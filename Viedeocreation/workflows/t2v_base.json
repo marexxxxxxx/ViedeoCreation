@@ -1,0 +1,131 @@
+{
+  "3": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 42,
+      "steps": 20,
+      "cfg": 7.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "model": ["4", 0],
+      "positive": ["6", 0],
+      "negative": ["7", 0],
+      "latent_image": ["5", 0]
+    },
+    "_meta": {
+      "title": "KSampler"
+    }
+  },
+  "4": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "sd_xl_base_1.0.safetensors"
+    },
+    "_meta": {
+      "title": "Load Checkpoint"
+    }
+  },
+  "5": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 16
+    },
+    "_meta": {
+      "title": "Empty Latent Image"
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "PROMPT_POSITIVE",
+      "clip": ["4", 1]
+    },
+    "_meta": {
+      "title": "CLIP Text Encode (Positive)"
+    }
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "PROMPT_NEGATIVE",
+      "clip": ["4", 1]
+    },
+    "_meta": {
+      "title": "CLIP Text Encode (Negative)"
+    }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["3", 0],
+      "vae": ["4", 2]
+    },
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "viedeocreation_t2v",
+      "images": ["8", 0]
+    },
+    "_meta": {
+      "title": "Save Image"
+    }
+  },
+  "10": {
+    "class_type": "AnimateDiffLoaderV1",
+    "inputs": {
+      "model_name": "hotshotxl_mm_16.ckpt",
+      "alpha": 0.6,
+      "beta": 0.3,
+      "motion_scale": 1.0,
+      "apply_on": "load",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "AnimateDiff Loader"
+    }
+  },
+  "11": {
+    "class_type": "AnimateDiffSampler",
+    "inputs": {
+      "motion_module": ["10", 0],
+      "model": ["4", 0],
+      "positive": ["6", 0],
+      "negative": ["7", 0],
+      "latent": ["5", 0],
+      "seed": 42,
+      "steps": 20,
+      "cfg": 7.0,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 1.0,
+      "frame_count": 16,
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "AnimateDiff Sampler"
+    }
+  },
+  "12": {
+    "class_type": "VideoCombine",
+    "inputs": {
+      "frame_rate": 8,
+      "loop_count": 1,
+      "filename_prefix": "viedeocreation_animated",
+      "format": "video/h264-mp4",
+      "pix_fmt": "rgb24",
+      "crf": 22,
+      "save_metadata": false,
+      "images": ["8", 0]
+    },
+    "_meta": {
+      "title": "Video Combine"
+    }
+  }
+}

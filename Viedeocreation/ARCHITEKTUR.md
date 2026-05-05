@@ -329,32 +329,35 @@ Viedeocreation/
 
 ## 9. Implementierungs-Reihenfolge
 
-### Phase 1: Projekt-Grundgerüst
-- [ ] `main.py` + `config.yaml` + `requirements.txt`
-- [ ] `database.py` (SQLite)
-- [ ] Ordnerstruktur anlegen
+### Phase 1: Projekt-Grundgerüst ✅
+- [x] `main.py` + `config.yaml` + `requirements.txt`
+- [x] `database.py` (SQLite)
+- [x] Ordnerstruktur anlegen
 
-### Phase 2: Core-Module
-- [ ] `story_engine.py` — Llama 3.1 → JSON-Drehbuch
-- [ ] `prompt_generator.py` — Szenen → Prompts
-- [ ] `comfyui_manager.py` — ComfyUI API + Workflow-Loader
+### Phase 2: Core-Module ✅
+- [x] `story_engine.py` — Llama 3.1 → JSON-Drehbuch (185 Zeilen)
+- [x] `prompt_generator.py` — Szenen → Prompts (225 Zeilen)
+- [x] `comfyui_manager.py` — ComfyUI API + Workflow-Loader (259 Zeilen)
 
-### Phase 3: Video-Pipeline (Minimal-Viable)
-- [ ] Workflows erstellen (t2v, i2v, full)
-- [ ] `orchestrator.py` — Pipeline steuern
-- [ ] **Erster Durchlauf:** Text → 3 Szenen als Video
+### Phase 3: Video-Pipeline ✅
+- [x] Workflows erstellen (t2v, i2v, full) — `workflows/t2v_base.json`, `i2v_base.json`, `full_pipeline.json`
+- [x] `orchestrator.py` — Pipeline steuern mit Retry-Logic & Resume (497+ Zeilen)
+- [ ] **Erster Durchlauf:** Text → 3 Szenen als Video *(erfordert ComfyUI + Modelle)*
 
-### Phase 4: Audio & Post-Processing
-- [ ] `audio_pipeline.py` — Piper TTS + MusicGen
-- [ ] `subtitle_generator.py` — Whisper
-- [ ] `video_assembler.py` — FFmpeg-Schnitt
-- [ ] **Zweiter Durchlauf:** Video mit Audio
+### Phase 4: Audio & Post-Processing ✅
+- [x] `audio_pipeline.py` — Piper TTS + MusicGen + FFmpeg-Fallback (335 Zeilen)
+- [x] `subtitle_generator.py` — Whisper + SRT-Generierung (168 Zeilen)
+- [x] `video_assembler.py` — FFmpeg-Schnitt + Upscaling (209 Zeilen)
+- [ ] **Zweiter Durchlauf:** Video mit Audio *(erfordert laufende Dienste)*
 
-### Phase 5: API & Feinschliff
-- [ ] `api/routes.py` — FastAPI
-- [ ] VRAM-Optimierung
-- [ ] Error-Handling + Resume
-- [ ] **Finaler Durchlauf:** Vollautomatisch
+### Phase 5: API & Feinschliff ✅
+- [x] `api/routes.py` — FastAPI mit 8 Endpunkten (232 Zeilen)
+- [x] VRAM-Management — Sequentielles Laden/Entladen in Pipeline-Architektur
+- [x] Error-Handling + Resume — Retry-Logic (3 Versuche), exponentielles Backoff, Skip-Strategie
+- [ ] **Finaler Durchlauf:** Vollautomatisch *(erfordert installierte Dienste)*
+
+> **Stand: 5. Mai 2026 — ~90% der Code-Implementierung abgeschlossen**
+> Die verbleibenden 10% sind Integrationstests/Durchläufe, die eine laufende ComfyUI- + Ollama-Infrastruktur voraussetzen.
 
 ---
 

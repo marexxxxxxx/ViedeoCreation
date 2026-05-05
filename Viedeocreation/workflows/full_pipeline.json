@@ -1,0 +1,209 @@
+{
+  "3": {
+    "class_type": "KSampler",
+    "inputs": {
+      "seed": 42,
+      "steps": 25,
+      "cfg": 7.5,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 0.75,
+      "model": ["4", 0],
+      "positive": ["16", 0],
+      "negative": ["7", 0],
+      "latent_image": ["5", 0]
+    },
+    "_meta": {
+      "title": "KSampler (Main)"
+    }
+  },
+  "4": {
+    "class_type": "CheckpointLoaderSimple",
+    "inputs": {
+      "ckpt_name": "sd_xl_base_1.0.safetensors"
+    },
+    "_meta": {
+      "title": "Load Checkpoint"
+    }
+  },
+  "5": {
+    "class_type": "EmptyLatentImage",
+    "inputs": {
+      "width": 1024,
+      "height": 1024,
+      "batch_size": 16
+    },
+    "_meta": {
+      "title": "Empty Latent Image"
+    }
+  },
+  "6": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "PROMPT_POSITIVE",
+      "clip": ["4", 1]
+    },
+    "_meta": {
+      "title": "CLIP Text Encode (Positive)"
+    }
+  },
+  "7": {
+    "class_type": "CLIPTextEncode",
+    "inputs": {
+      "text": "PROMPT_NEGATIVE",
+      "clip": ["4", 1]
+    },
+    "_meta": {
+      "title": "CLIP Text Encode (Negative)"
+    }
+  },
+  "8": {
+    "class_type": "VAEDecode",
+    "inputs": {
+      "samples": ["3", 0],
+      "vae": ["4", 2]
+    },
+    "_meta": {
+      "title": "VAE Decode"
+    }
+  },
+  "9": {
+    "class_type": "SaveImage",
+    "inputs": {
+      "filename_prefix": "viedeocreation_full_keyframe",
+      "images": ["8", 0]
+    },
+    "_meta": {
+      "title": "Save Keyframe Image"
+    }
+  },
+  "10": {
+    "class_type": "AnimateDiffLoaderV1",
+    "inputs": {
+      "model_name": "hotshotxl_mm_16.ckpt",
+      "alpha": 0.6,
+      "beta": 0.3,
+      "motion_scale": 1.2,
+      "apply_on": "load",
+      "device": "default"
+    },
+    "_meta": {
+      "title": "AnimateDiff Loader"
+    }
+  },
+  "11": {
+    "class_type": "AnimateDiffSampler",
+    "inputs": {
+      "motion_module": ["10", 0],
+      "model": ["4", 0],
+      "positive": ["16", 0],
+      "negative": ["7", 0],
+      "latent": ["5", 0],
+      "seed": 42,
+      "steps": 25,
+      "cfg": 7.5,
+      "sampler_name": "euler",
+      "scheduler": "normal",
+      "denoise": 0.75,
+      "frame_count": 16,
+      "batch_size": 1
+    },
+    "_meta": {
+      "title": "AnimateDiff Sampler"
+    }
+  },
+  "12": {
+    "class_type": "IPAdapterApply",
+    "inputs": {
+      "ipadapter": ["13", 0],
+      "clip_vision": ["14", 0],
+      "image": "REFERENCE_IMAGE_PATH",
+      "model": ["4", 0],
+      "weight": 0.65,
+      "noise": 0.25,
+      "weight_type": "linear",
+      "start_at": 0.0,
+      "end_at": 1.0,
+      "unfold_batch": false
+    },
+    "_meta": {
+      "title": "IPAdapter Apply (Character Ref)"
+    }
+  },
+  "13": {
+    "class_type": "IPAdapterModelLoader",
+    "inputs": {
+      "ipadapter_name": "ip-adapter-plus_sdxl.safetensors"
+    },
+    "_meta": {
+      "title": "Load IPAdapter Model"
+    }
+  },
+  "14": {
+    "class_type": "CLIPVisionLoader",
+    "inputs": {
+      "clip_name": "CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors"
+    },
+    "_meta": {
+      "title": "Load CLIP Vision"
+    }
+  },
+  "15": {
+    "class_type": "ControlNetLoader",
+    "inputs": {
+      "control_net_name": "controlnet_depth_sdxl.safetensors"
+    },
+    "_meta": {
+      "title": "Load ControlNet Depth"
+    }
+  },
+  "16": {
+    "class_type": "ControlNetApply",
+    "inputs": {
+      "conditioning": ["6", 0],
+      "control_net": ["15", 0],
+      "image": "REFERENCE_IMAGE_PATH",
+      "strength": 0.75
+    },
+    "_meta": {
+      "title": "Apply ControlNet Depth"
+    }
+  },
+  "17": {
+    "class_type": "ControlNetLoader",
+    "inputs": {
+      "control_net_name": "controlnet_canny_sdxl.safetensors"
+    },
+    "_meta": {
+      "title": "Load ControlNet Canny"
+    }
+  },
+  "18": {
+    "class_type": "ControlNetApply",
+    "inputs": {
+      "conditioning": ["16", 0],
+      "control_net": ["17", 0],
+      "image": "REFERENCE_IMAGE_PATH",
+      "strength": 0.5
+    },
+    "_meta": {
+      "title": "Apply ControlNet Canny"
+    }
+  },
+  "19": {
+    "class_type": "VideoCombine",
+    "inputs": {
+      "frame_rate": 8,
+      "loop_count": 1,
+      "filename_prefix": "viedeocreation_full",
+      "format": "video/h264-mp4",
+      "pix_fmt": "rgb24",
+      "crf": 22,
+      "save_metadata": false,
+      "images": ["8", 0]
+    },
+    "_meta": {
+      "title": "Video Combine"
+    }
+  }
+}

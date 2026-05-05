@@ -248,6 +248,13 @@ class Orchestrator:
                 })
                 continue
 
+            # Skip failed scenes (werden beim Resume übersprungen wenn nicht explizit retried)
+            if scene["status"] == "failed" and not options.get("retry_failed", False):
+                self.db.log(project_id, "comfyui",
+                           f"Überspringe fehlgeschlagene Szene {scene['scene_number']}",
+                           scene_id=scene["id"], level="warning")
+                continue
+
             self.db.log(project_id, "comfyui", f"Generiere Szene {scene['scene_number']}...",
                        scene_id=scene["id"])
             self.db.update_scene_status(scene["id"], "processing")
@@ -260,37 +267,54 @@ class Orchestrator:
                 "motion_config": {"motion_scale": 1.0, "zoom": 1.0, "translation_x": 0, "translation_y": 0}
             }
 
-            result = self.comfyui.generate_scene(prompt_data, scene["workflow_type"])
+            # Retry-Logic: bis zu 3 Versuche bei Fehlern
+            max_retries = 3
+            last_error = None
+            for attempt in range(1, max_retries + 1):
+                result = self.comfyui.generate_scene(prompt_data, scene["workflow_type"])
 
-            if result and result.get("success"):
-                # Video herunterladen
-                output_files = result.get("output_files", [])
-                downloaded_path = None
+                if result and result.get("success"):
+                    # Video herunterladen
+                    output_files = result.get("output_files", [])
+                    downloaded_path = None
 
-                for file_info in output_files:
-                    filename = file_info.get("filename", "")
-                    if filename.endswith((".mp4", ".webm", ".gif")):
-                        downloaded = self.comfyui.download_output(filename, clips_dir)
-                        if downloaded:
-                            downloaded_path = downloaded
-                            break
+                    for file_info in output_files:
+                        filename = file_info.get("filename", "")
+                        if filename.endswith((".mp4", ".webm", ".gif")):
+                            downloaded = self.comfyui.download_output(filename, clips_dir)
+                            if downloaded:
+                                downloaded_path = downloaded
+                                break
 
-                if downloaded_path:
-                    self.db.update_scene_status(scene["id"], "done", video_path=downloaded_path)
-                    results.append({
-                        "scene_id": scene["id"],
-                        "scene_number": scene["scene_number"],
-                        "video_path": downloaded_path,
-                        "duration": scene["duration_seconds"]
-                    })
-                    self.db.log(project_id, "comfyui", f"Szene {scene['scene_number']} fertig",
-                               scene_id=scene["id"])
+                    if downloaded_path:
+                        self.db.update_scene_status(scene["id"], "done", video_path=downloaded_path)
+                        results.append({
+                            "scene_id": scene["id"],
+                            "scene_number": scene["scene_number"],
+                            "video_path": downloaded_path,
+                            "duration": scene["duration_seconds"]
+                        })
+                        self.db.log(project_id, "comfyui", f"Szene {scene['scene_number']} fertig",
+                                   scene_id=scene["id"])
+                        break  # Erfolg -> nächste Szene
+                    else:
+                        last_error = "Download fehlgeschlagen"
+                        self.db.log(project_id, "comfyui",
+                                   f"Download fehlgeschlagen (Versuch {attempt}/{max_retries})",
+                                   scene_id=scene["id"], level="warning")
                 else:
-                    self.db.update_scene_status(scene["id"], "failed", error_message="Download fehlgeschlagen")
-            else:
-                error_msg = result.get("error", "Unbekannter Fehler") if result else "ComfyUI nicht erreichbar"
-                self.db.update_scene_status(scene["id"], "failed", error_message=error_msg)
-                self.db.log(project_id, "comfyui", f"Szene {scene['scene_number']} fehlgeschlagen: {error_msg}",
+                    last_error = result.get("error", "Unbekannter Fehler") if result else "ComfyUI nicht erreichbar"
+                    self.db.log(project_id, "comfyui",
+                               f"Fehler bei Versuch {attempt}/{max_retries}: {last_error}",
+                               scene_id=scene["id"], level="warning")
+
+                if attempt < max_retries:
+                    time.sleep(2 ** attempt)  # Exponentielles Backoff: 2s, 4s, 8s
+
+            if not any(r["scene_id"] == scene["id"] for r in results):
+                self.db.update_scene_status(scene["id"], "failed", error_message=last_error or "Alle Versuche fehlgeschlagen")
+                self.db.log(project_id, "comfyui",
+                           f"Szene {scene['scene_number']} endgültig fehlgeschlagen: {last_error}",
                            scene_id=scene["id"], level="error")
 
         return results
@@ -391,7 +415,10 @@ class Orchestrator:
         self.db.log(project_id, "video_assembler", "Setze finales Video zusammen...")
 
         if not video_results:
-            raise ValueError("Keine Video-Clips vorhanden")
+            self.db.log(project_id, "video_assembler",
+                       "Keine Video-Clips vorhanden - überspringe Assembly",
+                       level="warning")
+            return
 
         # Sortieren nach Szenen-Nummer
         video_results.sort(key=lambda x: x["scene_number"])
@@ -406,7 +433,10 @@ class Orchestrator:
                 })
 
         if not scene_videos:
-            raise ValueError("Keine validen Video-Dateien")
+            self.db.log(project_id, "video_assembler",
+                       "Keine validen Video-Dateien gefunden",
+                       level="warning")
+            return
 
         # Finales Video erstellen
         final_video = self.video_assembler.assemble_scenes(
@@ -425,6 +455,7 @@ class Orchestrator:
                     scale_factor=upscale_factor
                 )
                 if upscaled:
+                    self.db.log(project_id, "video_assembler", f"Video hochskaliert ({(Path(final_video).stat().st_size / 1024 / 1024):.1f} MB)")
                     final_video = upscaled
 
             # Untertitel einbrennen (optional)
@@ -432,6 +463,7 @@ class Orchestrator:
                 subtitled = self.subtitle_generator.burn_subtitles(final_video, subtitle_path)
                 if subtitled:
                     final_video = subtitled
+                    self.db.log(project_id, "video_assembler", "Untertitel eingebrannt")
 
             self.db.log(project_id, "video_assembler", f"Finales Video: {final_video}")
 
