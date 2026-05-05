@@ -1,0 +1,14 @@
+fastapi==0.115.0
+uvicorn==0.30.6
+ollama==0.3.3
+requests==2.32.3
+Pillow==10.4.0
+moviepy==2.0.0
+ffmpeg-python==0.2.0
+openai-whisper==20240930
+pydantic==2.9.2
+PyYAML==6.0.2
+aiofiles==24.1.0
+python-multipart==0.0.12
+# piper-tts wird via pip install piper-tts
+# musicgen wird via pip install audiocraft

@@ -1,0 +1,74 @@
+# Viedeocreation - Globale Konfiguration
+# Pfad: Alle Pfade sind relativ zum Projekt-Root
+
+server:
+  host: "127.0.0.1"
+  port: 8000
+  debug: false
+
+comfyui:
+  host: "127.0.0.1"
+  port: 8188
+  timeout: 600  # Sekunden Timeout pro Request
+  max_queue_size: 5
+
+ollama:
+  host: "127.0.0.1"
+  port: 11434
+  model: "llama3.1:8b"  # Alternativen: "mistral:7b", "gemma2:9b"
+  temperature: 0.8
+  max_tokens: 4096
+
+models:
+  # Standard Modelle
+  base_model: "sd_xl_base_1.0.safetensors"
+  base_model_type: "sdxl"  # sdxl, sd3.5, flux
+  
+  # Video
+  video_model: "animatediff"  # animatediff, cogvideox, hybrid
+  animatediff:
+    motion_module: "hotshotxl_mm_16.ckpt"
+    max_frames: 32
+  cogvideox:
+    model_path: "models/cogvideox/cogvideox_5b_fp8.safetensors"
+  
+  # ControlNet
+  controlnet:
+    depth: true
+    canny: true
+    openpose: false
+  
+  # IP-Adapter
+  ip_adapter:
+    enabled: true
+    model: "ip-adapter-plus_sdxl.safetensors"
+  
+  # Post-Processing
+  upscaler: "4x-UltraSharp"
+  frame_interpolation: "rife47"
+
+defaults:
+  style: "cinematic"
+  num_scenes: 5
+  duration_per_scene: 5
+  fps: 24
+  resolution:
+    width: 1024
+    height: 1024
+  upscale: true
+  upscale_factor: 2
+  tts_enabled: true
+  music_enabled: true
+  subtitles_enabled: true
+
+paths:
+  output_dir: "output"
+  clips_dir: "output/clips"
+  scripts_dir: "output/scripts"
+  audio_dir: "output/audio"
+  subtitles_dir: "output/subtitles"
+  final_dir: "output/final"
+  temp_dir: "temp"
+  characters_dir: "characters"
+  styles_dir: "styles"
+  workflows_dir: "workflows"
