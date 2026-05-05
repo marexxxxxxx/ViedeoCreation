@@ -7,10 +7,154 @@ Viedeocreation ist ein modulares Python-System, das aus einer einfachen Texteing
 > **Zielsystem:** NVIDIA RTX 5070 Ti (16 GB VRAM) · rein lokal · Linux (WSL2-kompatibel)
 > **Code-Status:** ~90% implementiert
 
+
+---
+## 🧪 Technische Bewertung: Wie gut funktioniert das für realistische 1-Minuten-Videos?
+
+Eine ehrliche Einschätzung auf Basis der aktuellen Architektur und Modelle.
+
+### 📊 Aktuelle Limitierungen
+
+| Aspekt | Aktueller Stand | Erforderlich für 1 Min. | Problem |
+|--------|----------------|------------------------|---------|
+| **Max. Clip-Länge** | ~2–4 Sek. (AnimateDiff, 16 Frames @ 8fps) | 60 Sek. durchgehend | **Faktor 15–30 zu kurz** |
+| **Max. Frames pro Clip** | 16–32 (AnimateDiff), 49–81 (CogVideoX) | 1440 (24fps × 60s) | **Faktor 18–90 zu wenig** |
+| **Auflösung** | 1024×1024 (SDXL) | Akzeptabel | Geschwindigkeit leidet |
+| **Temporale Konsistenz** | Pro Szene einzeln, kein Cross-Scene-Temporal | Durchgehend konsistent | **Szenenwechsel sichtbar ruckelig** |
+| **Realismus** | SDXL – gut, aber nicht fotorealistisch | Sehr hoch | Fehlt Detailtreue von Flux/SD3.5 |
+| **VRAM-Auslastung** | ~12 GB Spitze (SDXL + IP-Adapter + ControlNet) | Ausreichend | Kein Platz für bessere Modelle |
+
+### 🔍 Detailanalyse
+
+#### 1. Clip-Länge ist der größte Engpass
+
+Die Pipeline erzeugt **pro Szene maximal 16–32 Frames** (AnimateDiff) bzw. 49–81 Frames (CogVideoX):
+
+```python
+# Aus comfyui_manager.py (Zeile 78-82)
+fps = 8  # AnimateDiff Basis-FPS
+target_frames = duration * fps
+inputs["frames"] = min(int(target_frames), 32)  # <- Hard Cap bei 32 Frames!
+```
+
+- **AnimateDiff:** 32 Frames ÷ 8 fps = **4 Sekunden** maximal
+- **CogVideoX:** 81 Frames ÷ 8 fps = **~10 Sekunden** maximal
+- **Für 60 Sekunden bräuchte man:** 6–15 separate Clips, die aneinandergereiht werden
+
+Das Problem: **12–15 separate Szenen mit 4s Länge** ergeben zwar 60s, aber jeder Clip startet neu (kein fließender Übergang). Die Fade-Übergänge in `video_assembler.py` kaschieren das nur bedingt.
+
+#### 2. Realismus mit SDXL ist begrenzt
+
+SDXL 1.0 ist ein hervorragendes Modell, aber **nicht auf dem Niveau aktueller Video-Spezialmodelle**:
+
+- **SDXL:** Gut für Standbilder, Animationen wirken oft "weich" oder "träumerisch"
+- **Flux.1 Dev (FP8):** ~10 GB VRAM, deutlich schärfer, aber auch kein Video-Modell
+- **Sora (OpenAI), Kling (Kuaishou), Runway Gen-3, Pika 2.0:** Speziell für Video – nicht lokal lauffähig (Cloud-only)
+
+Für **echten Videorealismus** bräuchte man mindestens **CogVideoX 5B für alle Szenen** (nicht nur 20%), aber das belegt ~8 GB VRAM allein.
+
+#### 3. Keine szenenübergreifende Kohärenz
+
+Jede Szene wird **unabhängig generiert** – es gibt kein temporales Modell, das den Kontext der vorherigen Szene versteht:
+
+- Charaktere sehen in Szene 1 und 2 **ähnlich** (dank IP-Adapter), aber nie identisch
+- Beleuchtung, Kamerawinkel, Farbpalette ändern sich zwischen Szenen
+- Bewegungspringe zwischen Szenen sind unvermeidbar
+
+### ✅ Was aktuell realistisch machbar ist
+
+| Szenario | Machbar? | Qualität |
+|----------|----------|----------|
+| **10–20 Sekunden Kurzgeschichte** (3–5 Szenen à 4s) | ✅ **Gut** | Stimmig, mit Fade-Übergängen |
+| **30 Sekunden mit mehr Szenen** | ⚠️ **Bedingt** | Sichtbare Szenenwechsel, aber akzeptabel |
+| **60 Sekunden mit Charakter-Fokus** | ❌ **Schwierig** | Charaktere inkonsistent, viele Brüche |
+| **60 Sekunden Landschaft/Ambient** | ⚠️ **Mittel** | Ohne Charaktere besser, aber repetitiv |
+| **Realistische menschliche Bewegungen** | ❌ **Schlecht** | AnimateDiff hat oft Artefakte bei Gliedmaßen |
+| **Action-Szenen** | ❌ **Schlecht** | Verwackelt, unnatürlich |
+
+### 🛠️ Konkrete Verbesserungen für 1-Minuten-Videos
+
+Diese Änderungen müssten priorisiert in die Roadmap aufgenommen werden:
+
+#### Kurzfristig (mit aktueller Hardware machbar)
+
+1. **CogVideoX als Standard setzen** (statt hybrid/animatediff)
+   - Liefert 81 Frames → ~10s pro Szene
+   - 6 Szenen × 10s = 60s Gesamtvideo
+   - ⚠️ Benötigt ~8 GB VRAM + SDXL ~6 GB = 14 GB (sehr knapp auf 16 GB)
+
+2. **Batch-Größe erhöhen** (in `t2v_base.json`: `"batch_size": 16` → 32 oder 64)
+   - Mehr parallele Frames = längere Clips
+   - Aber: Höherer VRAM-Verbrauch
+
+3. **Frame-Interpolation verbessern** (RIFE: 8 → 24 fps)
+   - Aus 20 Frames @ 8fps werden 60 Frames @ 24fps → 2.5s statt 2.5s
+   - Bringt keine längere Dauer, nur flüssigere Bewegung
+
+4. **Duration-Workaround: Langsamere Framerate**
+   - 16 Frames @ 4fps = 4s (statt 2s bei 8fps)
+   - Qualitätseinbuße bei Bewegungen
+
+#### Mittelfristig (benötigt Hardware-Upgrade oder Cloud)
+
+5. **Auf Flux oder SD3.5 wechseln** für bessere Standbild-Qualität
+   - Flux.1 Dev: ~10 GB VRAM → kaum Platz für AnimateDiff
+   - SD3.5 Medium: ~8 GB VRAM → besser kompatibel
+
+6. **Multi-View / Temporal ControlNet einsetzen**
+   - Erzeugt konsistente Bewegungsabläufe über mehrere Szenen
+   - Erfordert benutzerdefinierte ComfyUI-Workflows
+
+7. **Videomodell-Cascading:** Kurze Clips überlappend generieren
+   - Clip 1: Frames 0–31, Clip 2: Frames 24–55, etc.
+   - Nahtlose Übergänge durch überlappende Generierung
+
+#### Langfristig (neue Modelle / Architektur)
+
+8. **Temporal-Konditionierung einführen**
+   - Letzte Frames von Szene N als Condition für Szene N+1
+   - Erzeugt weichere Übergänge
+
+9. **Auf reine Videomodelle setzen** (CogVideoX 5B für alle Szenen)
+   - 49–81 Frames pro Durchlauf
+   - Theoretisch 10–15 Durchläufe = 60s mit guter Konsistenz
+
+10. **Cloud-Fallback für lange Videos** (OpenAI Sora, Runway Gen-3, Kling)
+    - Lokal: Storyboard + Charakter-Design
+    - Cloud: Finale High-Quality-Videogenerierung
+
+### ⚡ Benchmark-Schätzung (16 GB VRAM, RTX 5070 Ti)
+
+| Szenario | Dauer | Generierungszeit | VRAM | Qualität |
+|----------|-------|-----------------|------|----------|
+| 5 Szenen × 4s (AnimateDiff) | 20s | ~10–15 Min. | 10–12 GB | ⭐⭐⭐ |
+| 10 Szenen × 4s (AnimateDiff) | 40s | ~20–30 Min. | 10–12 GB | ⭐⭐⭐ |
+| 6 Szenen × 10s (CogVideoX) | 60s | ~30–45 Min. | 14–15 GB | ⭐⭐⭐⭐ |
+| 12 Szenen × 5s (Hybrid) | 60s | ~25–40 Min. | 12–14 GB | ⭐⭐⭐ |
+
+### 📝 Fazit
+
+**Realistische 1-Minuten-Videos sind mit der aktuellen Architektur nur bedingt möglich.** Die größten Einschränkungen sind:
+
+1. **Zu kurze Clips** – Maximal 4–10 Sekunden pro Szene
+2. **Keine temporale Konsistenz** zwischen unabhängig generierten Clips
+3. **SDXL-Qualitätsgrenze** für echten Fotorealismus
+
+**Was aktuell gut funktioniert:** 15–30 Sekunden Kurzgeschichten mit 3–8 Szenen, konsistenten Charakteren (IP-Adapter) und Fade-Übergängen.
+
+**Für 60s realistisches Video müsste das Projekt priorisiert werden auf:**
+- CogVideoX als Standard-Video-Modell
+- Überlappende Clip-Generierung für fließende Übergänge
+- Höherwertiges Base Model (SD3.5 oder Flux, sobald VRAM es zulässt)
+- Temporale Konditionierung zwischen Szenen
+
+Diese Punkte habe ich in die **Roadmap (Phase 2 & 4)** aufgenommen, damit klar ist, was noch fehlt und in welcher Reihenfolge es angegangen werden muss.
+
 ---
 
 ## 📋 Inhaltsverzeichnis
 
+- [Technische Bewertung](#-technische-bewertung-wie-gut-funktioniert-das-für-realistische-1-minuten-videos)
 - [Features](#-features)
 - [Systemanforderungen](#-systemanforderungen)
 - [Installation](#-installation)
